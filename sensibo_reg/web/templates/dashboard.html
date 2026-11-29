@@ -174,7 +174,7 @@
         <tr><td>AC_TEMP_MAX_REL</td><td>{{ cfg.AC_TEMP_MAX_REL }} °C (relative to floor(target))</td></tr>
         <tr><td>READ_INTERVAL_MINUTES</td><td>{{ cfg.READ_INTERVAL_MINUTES }} min (sensor polling)</td></tr>
         <tr><td>CHECK_INTERVAL_MINUTES</td><td>{{ cfg.CHECK_INTERVAL_MINUTES }} min (min between AC changes)</td></tr>
-        <tr><td>FAN_SPEED_TABLE</td><td>{{ cfg.FAN_SPEED_TABLE }}</td></tr>
+        <tr><td>FAN_SPEED_TABLE_REL</td><td>{% for k in cfg.FAN_SPEED_TABLE_REL | sort %}{{ '%+d' % k }}→{{ cfg.FAN_SPEED_TABLE_REL[k] }}{% if not loop.last %}, {% endif %}{% endfor %} (offset from floor(target) → fan speed 1–6)</td></tr>
       </tbody>
     </table>
   </div>

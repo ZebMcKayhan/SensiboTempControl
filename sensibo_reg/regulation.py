@@ -12,7 +12,7 @@ from sensibo_reg.defaults import (
     AC_TEMP_MIN,
     AC_TEMP_MIN_REL,
     CHECK_INTERVAL_MINUTES,
-    FAN_SPEED_TABLE,
+    FAN_SPEED_TABLE_REL,
     FAST_THRESHOLD,
     READ_INTERVAL_MINUTES,
     ROOM_TEMP_OFFSET,
@@ -43,7 +43,8 @@ def apply_ac_change(
     """
     Applies an AC set-point adjustment (+1 or -1), enforces dynamic AC_TEMP limits
     derived from floor(target_room_temp) bounded by [AC_TEMP_MIN, AC_TEMP_MAX],
-    looks up fan speed from FAN_SPEED_TABLE, and sends a single combined API call if needed.
+    looks up fan speed from FAN_SPEED_TABLE_REL (offset = new_set_point - floor(target_room_temp)),
+    and sends a single combined API call if needed.
 
     Returns:
         (new_ac_temp, ac_action, fan_action, changed)
@@ -52,7 +53,7 @@ def apply_ac_change(
     ac_abs_max = config_manager.get("AC_TEMP_MAX", AC_TEMP_MAX)
     rel_min = config_manager.get("AC_TEMP_MIN_REL", AC_TEMP_MIN_REL)
     rel_max = config_manager.get("AC_TEMP_MAX_REL", AC_TEMP_MAX_REL)
-    fan_speed_table = config_manager.get("FAN_SPEED_TABLE", FAN_SPEED_TABLE)
+    fan_speed_table_rel = config_manager.get("FAN_SPEED_TABLE_REL", FAN_SPEED_TABLE_REL)
 
     base = math.floor(target_room_temp)
     reg_min = max(ac_abs_min, base + rel_min)
@@ -79,8 +80,9 @@ def apply_ac_change(
 
     desired_fan = None
     target_set_for_fan = desired_temp
-    if target_set_for_fan in fan_speed_table:
-        target_fan_int = fan_speed_table[target_set_for_fan]
+    offset = target_set_for_fan - base   # signed offset from floor(target_room_temp)
+    if offset in fan_speed_table_rel:
+        target_fan_int = fan_speed_table_rel[offset]
         target_fan_str = INT_TO_FAN.get(target_fan_int)
         if target_fan_str is None:
             log.warning("Fan speed integer %d has no API mapping, skipping", target_fan_int)
@@ -91,8 +93,9 @@ def apply_ac_change(
         else:
             fan_action = f"Fan unchanged ({target_fan_int})"
     else:
-        fan_action = f"Fan unchanged (no table entry for {target_set_for_fan}°C)"
-        log.info("No fan table entry for set-point %d°C, fan left as-is", target_set_for_fan)
+        fan_action = f"Fan unchanged (no table entry for offset {offset:+d})"
+        log.info("No fan table entry for set-point offset %+d (set-point %d°C, base %d°C), fan left as-is",
+                 offset, target_set_for_fan, base)
 
     temp_changed = desired_temp != current_ac_temp
     fan_changed = desired_fan is not None

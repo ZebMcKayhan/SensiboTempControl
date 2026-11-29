@@ -36,8 +36,12 @@ class ConfigManager:
         os.makedirs(dir_name, exist_ok=True)
         serializable_data = {}
         for k, v in data.items():
-            if k == "FAN_SPEED_TABLE" and isinstance(v, dict):
-                serializable_data[k] = {str(fk): fv for fk, fv in v.items()}
+            if k in ("FAN_SPEED_TABLE", "FAN_SPEED_TABLE_REL") and isinstance(v, dict):
+                # Serialise integer keys to strings for JSON (prefix + for positive offsets)
+                serializable_data[k] = {
+                    (f"+{fk}" if fk > 0 else str(fk)): fv
+                    for fk, fv in v.items()
+                }
             else:
                 serializable_data[k] = v
 
@@ -62,10 +66,16 @@ class ConfigManager:
             raise
 
     def _normalize(self, raw_cfg: dict) -> dict:
-        """Normalize types (e.g. FAN_SPEED_TABLE keys to int, numbers to float/int)."""
+        """Normalize types (e.g. FAN_SPEED_TABLE_REL keys to int, numbers to float/int)."""
         cfg = dict(raw_cfg)
         if "FAN_SPEED_TABLE" in cfg and isinstance(cfg["FAN_SPEED_TABLE"], dict):
+            # Legacy field — normalize if present but do not use it for regulation
             cfg["FAN_SPEED_TABLE"] = {int(k): int(v) for k, v in cfg["FAN_SPEED_TABLE"].items()}
+        if "FAN_SPEED_TABLE_REL" in cfg and isinstance(cfg["FAN_SPEED_TABLE_REL"], dict):
+            # Keys are signed offset integers; strip optional leading "+" before int()
+            cfg["FAN_SPEED_TABLE_REL"] = {
+                int(k): int(v) for k, v in cfg["FAN_SPEED_TABLE_REL"].items()
+            }
         if "TARGET_ROOM_TEMP" in cfg:
             cfg["TARGET_ROOM_TEMP"] = round(float(cfg["TARGET_ROOM_TEMP"]), 1)
         if "ROOM_TEMP_OFFSET" in cfg:
@@ -129,14 +139,26 @@ class ConfigManager:
             if not isinstance(val, (int, float)) or val <= 0:
                 raise ValueError(f"{param} must be a positive number.")
 
-        fan_table = cfg.get("FAN_SPEED_TABLE")
-        if not isinstance(fan_table, dict):
-            raise ValueError("FAN_SPEED_TABLE must be a dictionary.")
-        for temp_k, speed_v in fan_table.items():
-            if not isinstance(temp_k, int) or not isinstance(speed_v, int):
-                raise ValueError("FAN_SPEED_TABLE keys and values must be integers.")
+        # Validate FAN_SPEED_TABLE_REL (the active relative fan-speed table)
+        fan_rel_table = cfg.get("FAN_SPEED_TABLE_REL")
+        if not isinstance(fan_rel_table, dict):
+            raise ValueError("FAN_SPEED_TABLE_REL must be a dictionary.")
+        for offset_k, speed_v in fan_rel_table.items():
+            if not isinstance(offset_k, int) or not isinstance(speed_v, int):
+                raise ValueError("FAN_SPEED_TABLE_REL keys and values must be integers.")
             if speed_v not in range(1, 7):
-                raise ValueError(f"Invalid fan speed {speed_v} for temp {temp_k}; must be 1-6.")
+                raise ValueError(f"Invalid fan speed {speed_v} for offset {offset_k:+d}; must be 1-6.")
+
+        # Legacy FAN_SPEED_TABLE — validate only if present (unused by regulation)
+        fan_table = cfg.get("FAN_SPEED_TABLE")
+        if fan_table is not None:
+            if not isinstance(fan_table, dict):
+                raise ValueError("FAN_SPEED_TABLE must be a dictionary.")
+            for temp_k, speed_v in fan_table.items():
+                if not isinstance(temp_k, int) or not isinstance(speed_v, int):
+                    raise ValueError("FAN_SPEED_TABLE keys and values must be integers.")
+                if speed_v not in range(1, 7):
+                    raise ValueError(f"Invalid fan speed {speed_v} for temp {temp_k}; must be 1-6.")
 
         port = cfg.get("WEB_PORT")
         if not isinstance(port, int) or not (1 <= port <= 65535):

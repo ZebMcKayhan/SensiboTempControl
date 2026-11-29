@@ -19,22 +19,23 @@ AC_TEMP_MAX     = 30            # 8-30 °C — absolute hardware maximum set-poi
 AC_TEMP_MIN_REL = -2            # relative offset from floor(target_room_temp)
 AC_TEMP_MAX_REL = 5             # relative offset from floor(target_room_temp)
 
-# ── Fan-speed table  (AC set-point [°C] → fan speed integer 1–6) ─────────────
-# Only temperatures listed here will trigger a fan-speed change.
-# If the current AC set-point is NOT in this dict, fan speed is left unchanged.
+# ── Fan-speed table  (offset from floor(target_room_temp) → fan speed int 1–6) ─
+# Keys are signed integer offsets relative to floor(target_room_temp).
+# Example: target_room_temp=22.4 → base=22; offset -2 applies when AC set-point=20.
+# Only offsets listed here will trigger a fan-speed change; all others leave fan
+# speed unchanged (retaining whatever was set last).
 #
-# Integer mapping:
+# Fan speed integer mapping:
 #   1 = Quiet      2 = Low     3 = Average Low
 #   4 = Average    5 = Avg High  6 = High
 #   (7 = Auto and 8 = Strong are intentionally excluded)
-FAN_SPEED_TABLE = {
-    20: 4,
-    21: 4,
-    22: 5,
-    23: 5,
-    24: 6,
-    25: 6,
-    26: 6,
+FAN_SPEED_TABLE_REL = {
+    -2: 4,
+    -1: 4,
+     0: 5,
+     1: 5,
+     2: 6,
+     3: 6,
 }
 
 # ── Polling ───────────────────────────────────────────────────────────────────
@@ -69,7 +70,7 @@ DEFAULT_CONFIG = {
     "AC_TEMP_MAX": AC_TEMP_MAX,
     "AC_TEMP_MIN_REL": AC_TEMP_MIN_REL,
     "AC_TEMP_MAX_REL": AC_TEMP_MAX_REL,
-    "FAN_SPEED_TABLE": FAN_SPEED_TABLE,
+    "FAN_SPEED_TABLE_REL": FAN_SPEED_TABLE_REL,
     "READ_INTERVAL_MINUTES": READ_INTERVAL_MINUTES,
     "CHECK_INTERVAL_MINUTES": CHECK_INTERVAL_MINUTES,
     "OUTDOOR_LATITUDE": OUTDOOR_LATITUDE,
