@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% block title %}Sensibo Reg — Dashboard{% endblock %}
+
+{% block navbar %}
+<div class="navbar">
+  <h1>🌡 Sensibo Temperature Regulator</h1>
+  <span><a href="/log">Full Log</a> &nbsp;|&nbsp; <a href="/logout">Logout</a></span>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="container">
+
+  <!-- Status card -->
+  <div class="card" id="status-card">
+    <h2>Current Status</h2>
+    <div class="status-layout">
+      <div class="target-hero">
+        <div class="hero-label">Target Room Temp</div>
+        <div class="hero-control">
+          <div class="hero-value-wrap">
+            <span class="hero-value" id="target_temp">{{ '%.1f'|format(target) }}</span>
+            <span class="hero-unit">°C</span>
+          </div>
+          <div class="hero-btn-group">
+            <button type="button" class="hero-btn" id="targetUpBtn" title="Increase target temperature by 0.1 °C"{% if target >= cfg.AC_TEMP_MAX %} disabled{% endif %}>+</button>
+            <button type="button" class="hero-btn" id="targetDownBtn" title="Decrease target temperature by 0.1 °C"{% if target <= cfg.AC_TEMP_MIN %} disabled{% endif %}>−</button>
+          </div>
+        </div>
+        <div class="hero-limits">
+          AC range: <span id="hero_limits_range">{{ dyn_min }}° – {{ dyn_max }}°C</span>
+        </div>
+      </div>
+      <div class="telemetry-grid">
+        <div class="stat">
+          <div class="label">Room Temp</div>
+          <div class="value" id="room_temp">{{ s.room_temp if s.room_temp else '—' }}</div>
+          <div class="unit">°C</div>
+        </div>
+        <div class="stat">
+          <div class="label">Average Temp</div>
+          <div class="value" id="avg_temp">{{ '%.2f'|format(s.avg_temp) if s.avg_temp is defined and s.avg_temp is not none else '—' }}</div>
+          <div class="unit">°C</div>
+        </div>
+        {% if outdoor_enabled %}
+        <div class="stat">
+          <div class="label">Outdoor Temp</div>
+          <div class="value" id="outdoor_temp">{{ outdoor_temp_display }}</div>
+          <div class="unit">°C</div>
+          <div style="font-size:0.68rem;color:#888;margin-top:0.15rem" id="outdoor_temp_time">{{ outdoor_temp_time_display }}</div>
+        </div>
+        {% endif %}
+        <div class="stat">
+          <div class="label">AC Set-Point</div>
+          <div class="value" id="ac_set_temp">{{ s.ac_set_temp if s.ac_set_temp else '—' }}</div>
+          <div class="unit">°C</div>
+        </div>
+        <div class="stat">
+          <div class="label">Fan Speed</div>
+          <div class="value" id="ac_fan" style="font-size:1.2rem">{{ s.ac_fan if s.ac_fan else '—' }}</div>
+        </div>
+        <div class="stat">
+          <div class="label">Mode</div>
+          <div class="value" id="ac_mode" style="font-size:1.2rem">{{ s.ac_mode if s.ac_mode else '—' }}</div>
+        </div>
+      </div>
+    </div>
+    <p style="font-size:0.75rem;color:#888;margin-top:0.75rem">
+      Last checked: <span id="last_checked">{{ s.last_checked if s.last_checked else 'Not yet' }}</span>
+      &nbsp;·&nbsp; Next refresh in <span id="countdown">300</span>s
+    </p>
+  </div>
+
+  <!-- Temperature Chart -->
+  <div class="card">
+    <div class="chart-header">
+      <h2 id="chartTitle">Last 24 Hours</h2>
+      <div class="view-btn-group">
+        <button type="button" class="view-btn active" data-view="24h">Last 24h</button>
+        <button type="button" class="view-btn" data-view="day">Day</button>
+        <button type="button" class="view-btn" data-view="week">Week</button>
+        <button type="button" class="view-btn" data-view="month">Month</button>
+      </div>
+    </div>
+    <div class="chart-nav" id="chartNav" style="display:none">
+      <button type="button" class="nav-btn" id="navPrev" title="Previous">‹</button>
+      <span class="nav-title" id="navTitle"></span>
+      <button type="button" class="nav-btn" id="navNext" title="Next">›</button>
+    </div>
+    <div class="chart-wrap">
+      <svg id="tempChart" viewBox="0 0 900 240" preserveAspectRatio="none"
+           aria-label="Temperature chart"></svg>
+      <p class="chart-empty" id="chartEmpty" style="display:none">No data for this period.</p>
+    </div>
+    <div class="chart-legend">
+      <div class="legend-item">
+        <div class="legend-swatch" style="background:#2563eb"></div>
+        <span>Room Temp</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dashed" style="border-color:#38bdf8"></div>
+        <span>Avg Temp</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background:#f59e0b"></div>
+        <span>AC Set-Point</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dashed" style="border-color:#16a34a"></div>
+        <span>Target Temp</span>
+      </div>
+    </div>
+    {% if outdoor_enabled %}
+    <div style="margin-top:0.75rem;border-top:1px solid #f1f5f9;padding-top:0.75rem">
+      <div style="font-size:0.78rem;font-weight:600;color:#1e3a5f;margin-bottom:0.3rem">Outdoor Temperature</div>
+      <div class="chart-wrap">
+        <svg id="outdoorChart" viewBox="0 0 900 240" preserveAspectRatio="none"
+             aria-label="Outdoor temperature chart"></svg>
+        <p class="chart-empty" id="outdoorChartEmpty" style="display:none">No outdoor data for this period.</p>
+      </div>
+      <div class="chart-legend">
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:#f97316"></div>
+          <span>Outdoor Temp</span>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Recent events (changes only) -->
+  <div class="card">
+    <h2>Recent Events <span style="font-size:0.75rem;font-weight:400;color:#888">(changes only — see Full Log for all checks)</span></h2>
+    <div id="events-wrap">
+    {% if rows %}
+    <table>
+      <thead><tr>
+        <th>Timestamp</th><th>Target °C</th><th>Room °C</th><th>Avg °C</th><th>AC Set °C</th>
+        <th>AC Action</th><th>Fan Action</th>
+      </tr></thead>
+      <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.timestamp }}</td>
+        <td>{{ r.target_room_temp }}</td>
+        <td>{{ r.room_temp }}</td>
+        <td>{{ r.average_temp }}</td>
+        <td>{{ r.ac_set_temp }}</td>
+        <td>{{ r.ac_action }}</td>
+        <td>{{ r.fan_action }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p style="color:#888;font-size:0.85rem">No changes logged yet.</p>
+    {% endif %}
+    </div>
+  </div>
+
+  <!-- Config summary -->
+  <div class="card">
+    <h2>Configuration <span style="font-size:0.75rem;font-weight:400;color:#888">(sensibo_temp_reg_setting.json)</span></h2>
+    <table class="config-table">
+      <tbody>
+        <tr><td>TARGET_ROOM_TEMP</td><td id="cfg_target">{{ '%.1f'|format(target) }} °C</td></tr>
+        <tr><td>ROOM_TEMP_OFFSET</td><td>{{ cfg.ROOM_TEMP_OFFSET }} °C (sensor calibration offset)</td></tr>
+        <tr><td>FAST_THRESHOLD</td><td>{{ cfg.FAST_THRESHOLD }} °C (± threshold for fast regulator)</td></tr>
+        <tr><td>SLOW_THRESHOLD</td><td>{{ cfg.SLOW_THRESHOLD }} °C (± threshold for slow regulator)</td></tr>
+        <tr><td>SLOW_TAU</td><td>{{ cfg.SLOW_TAU }} min (EMA filter time constant)</td></tr>
+        <tr><td>AC_TEMP_MIN</td><td>{{ cfg.AC_TEMP_MIN }} °C (hardware limit)</td></tr>
+        <tr><td>AC_TEMP_MAX</td><td>{{ cfg.AC_TEMP_MAX }} °C (hardware limit)</td></tr>
+        <tr><td>AC_TEMP_MIN_REL</td><td>{{ cfg.AC_TEMP_MIN_REL }} °C (relative to floor(target))</td></tr>
+        <tr><td>AC_TEMP_MAX_REL</td><td>{{ cfg.AC_TEMP_MAX_REL }} °C (relative to floor(target))</td></tr>
+        <tr><td>READ_INTERVAL_MINUTES</td><td>{{ cfg.READ_INTERVAL_MINUTES }} min (sensor polling)</td></tr>
+        <tr><td>CHECK_INTERVAL_MINUTES</td><td>{{ cfg.CHECK_INTERVAL_MINUTES }} min (min between AC changes)</td></tr>
+        <tr><td>FAN_SPEED_TABLE</td><td>{{ cfg.FAN_SPEED_TABLE }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.DASHBOARD_CONFIG = {
+    target: {{ target }},
+    minTemp: {{ cfg.AC_TEMP_MIN }},
+    maxTemp: {{ cfg.AC_TEMP_MAX }},
+    minRel: {{ cfg.AC_TEMP_MIN_REL }},
+    maxRel: {{ cfg.AC_TEMP_MAX_REL }}
+  };
+</script>
+<script src="{{ url_for('static', filename='js/chart.js') }}"></script>
+<script src="{{ url_for('static', filename='js/temperature.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}
