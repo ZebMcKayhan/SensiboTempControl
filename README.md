@@ -133,7 +133,7 @@ You can set your `SENSIBO_API_KEY` in `sensibo_temp_reg_setting.json`:
   "SENSIBO_API_KEY": "YOUR_API_KEY_HERE",
   "SENSIBO_DEVICE_ID": "",
   "ROOM_TEMP_OFFSET": -0.4,
-  "TARGET_ROOM_TEMP": 22.8,
+  "TARGET_ROOM_TEMP": 22.4,
   "FAST_THRESHOLD": 0.4,
   "SLOW_THRESHOLD": 0.2,
   "SLOW_TAU": 120,
@@ -152,17 +152,20 @@ You can set your `SENSIBO_API_KEY` in `sensibo_temp_reg_setting.json`:
   },
   "READ_INTERVAL_MINUTES": 5,
   "CHECK_INTERVAL_MINUTES": 30,
+  "OUTDOOR_LATITUDE": 0.0,
+  "OUTDOOR_LONGITUDE": 0.0,
   "WEB_HOST": "0.0.0.0",
   "WEB_PORT": 8585,
   "WEB_USERNAME": "admin",
   "WEB_PASSWORD": "changeme",
   "SESSION_SECRET_KEY": "change-this-to-a-random-string",
-  "LOG_FILE": "/var/log/sensibo/sensibo_reg.log"
+  "LOG_FILE": "sensibo_reg.log"
 }
 ```
 
 - **`ROOM_TEMP_OFFSET`** (`-0.4` °C): The Sensibo sensor often reads ~0.4 °C too high. This offset is applied immediately to the raw reading (`adjusted_room_temp = sensibo_room_temp + ROOM_TEMP_OFFSET`) and used across all regulators, filters, and displays.
 - **`TARGET_ROOM_TEMP`**: Can also be adjusted directly from the web dashboard using the `↑` and `↓` buttons in 0.1 °C increments.
+- **`OUTDOOR_LATITUDE`** and **`OUTDOOR_LONGITUDE`**: Fill in the coordinates for your location and the script will fetch outdoor temperature from Open-Mateo API and display in the web gui. Keep them at `0.0` to disable this feature.
 - **Defaults & updates**: The Python script retains default values. If future script updates introduce new parameters, missing keys in your existing JSON file are automatically populated with defaults while fully preserving your existing custom settings.
 
 ---
@@ -194,7 +197,7 @@ The chosen device ID is automatically saved to `sensibo_temp_reg_setting.json` s
 
 ```
 2026-10-10 21:30:00 [INFO] Regulation loop started. Interval: 30 min
-2026-10-10 21:30:00 [INFO] Web dashboard: http://localhost:8080
+2026-10-10 21:30:00 [INFO] Web dashboard: http://localhost:8585
 2026-10-10 21:30:00 [INFO] --- Regulation cycle start ---
 2026-10-10 21:30:01 [INFO] Room: 21.4°C  Target: 22.0°C  AC set: 22°C  Delta: -0.60°C
 2026-10-10 21:30:01 [INFO] Set-point increased: 22 → 23°C
@@ -207,10 +210,10 @@ The chosen device ID is automatically saved to `sensibo_temp_reg_setting.json` s
 Open a browser and go to:
 
 ```
-http://<your-pc-ip>:8080
+http://<your-pc-ip>:8585
 ```
 
-or `http://localhost:8080` if you are on the same machine. Log in with the username and password from the config.
+or `http://localhost:8585` if you are on the same machine. Log in with the username and password from the config.
 
 The dashboard shows:
 
@@ -267,4 +270,4 @@ Target temperature adjustments made through the GUI take effect immediately with
 | `API call failed after 3 attempts` | Check `SENSIBO_API_KEY` is correct and you have internet access |
 | Script does nothing | Confirm the AC is **on** and set to **heat** mode — the script skips all other modes |
 | Set-point stuck at limit | `AC_TEMP_MIN` / `AC_TEMP_MAX` is being hit; widen the range if intentional |
-| Web dashboard not loading | Check `WEB_PORT` is not blocked by a firewall; try `http://localhost:8080` first |
+| Web dashboard not loading | Check `WEB_PORT` is not blocked by a firewall; try `http://localhost:8585` first |
