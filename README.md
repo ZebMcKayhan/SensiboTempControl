@@ -2,7 +2,7 @@
 
 A Python script that maintains a steady **room temperature** using a [Sensibo](https://sensibo.com/) smart AC controller. Because the AC unit's own temperature sensor sits up near the ceiling or roof, it can read quite differently from the actual room temperature. This script uses the **Sensibo pod's built-in room sensor** as the true reference and automatically nudges the AC set-point up or down to compensate — without you having to touch the remote.
 
-It also adjusts **fan speed** automatically based on the AC's current set-point, so the fan runs harder when the unit is working against cold outdoor temperatures and softer when conditions are mild.
+It also adjusts **fan speed** automatically based on the AC's current set-point relative to target temperature, so the fan runs harder when the unit is working against cold outdoor temperatures and softer when conditions are mild.
 
 A built-in **web dashboard** lets you monitor what the script is doing from any browser on your network.
 
@@ -126,8 +126,6 @@ This installs `flask` and `requests`. Both are small and have no heavy dependenc
 
 Configuration settings are stored in `sensibo_temp_reg_setting.json` in the same directory. If the file does not exist when starting `sensibo_temp_reg.py`, it is automatically created using the built-in defaults from the script.
 
-You can set your `SENSIBO_API_KEY` in `sensibo_temp_reg_setting.json`:
-
 ```json
 {
   "SENSIBO_API_KEY": "YOUR_API_KEY_HERE",
@@ -141,14 +139,13 @@ You can set your `SENSIBO_API_KEY` in `sensibo_temp_reg_setting.json`:
   "AC_TEMP_MAX": 30,
   "AC_TEMP_MIN_REL": -2,
   "AC_TEMP_MAX_REL": 5,
-  "FAN_SPEED_TABLE": {
-    "20": 4,
-    "21": 4,
-    "22": 5,
-    "23": 5,
-    "24": 6,
-    "25": 6,
-    "26": 6
+  "FAN_SPEED_TABLE_REL": {
+    "-2": 4,
+    "-1": 4,
+    "0": 5,
+    "+1": 5,
+    "+2": 6,
+    "+3": 6
   },
   "READ_INTERVAL_MINUTES": 5,
   "CHECK_INTERVAL_MINUTES": 30,
@@ -165,6 +162,7 @@ You can set your `SENSIBO_API_KEY` in `sensibo_temp_reg_setting.json`:
 
 - **`ROOM_TEMP_OFFSET`** (`-0.4` °C): The Sensibo sensor often reads ~0.4 °C too high. This offset is applied immediately to the raw reading (`adjusted_room_temp = sensibo_room_temp + ROOM_TEMP_OFFSET`) and used across all regulators, filters, and displays.
 - **`TARGET_ROOM_TEMP`**: Can also be adjusted directly from the web dashboard using the `↑` and `↓` buttons in 0.1 °C increments.
+- **`FAN_SPEED_TABLE_REL`**: This controls the fan speed relative to `AC_SET_POINT` vs `floor(TARGET_TEMP)`. -2 means when `AC_SET_POINT` is 2 deg less than `floor(TARGET_TEMP)`.
 - **`OUTDOOR_LATITUDE`** and **`OUTDOOR_LONGITUDE`**: Fill in the coordinates for your location and the script will fetch outdoor temperature from Open-Mateo API and display in the web gui. Keep them at `0.0` to disable this feature.
 - **Defaults & updates**: The Python script retains default values. If future script updates introduce new parameters, missing keys in your existing JSON file are automatically populated with defaults while fully preserving your existing custom settings.
 
@@ -256,7 +254,7 @@ The main setting you will want to adjust as seasons change is `TARGET_ROOM_TEMP`
 | Autumn / Spring | 21–22 °C |
 | Winter | 22–23 °C |
 
-You can also tune `FAN_SPEED_TABLE` if you find the fan is too loud or too quiet at certain set-points.
+You can also tune `FAN_SPEED_TABLE_REL` if you find the fan is too loud or too quiet at certain set-points.
 
 Target temperature adjustments made through the GUI take effect immediately without restarting the service and persist across restarts. For other manual edits in `sensibo_temp_reg_setting.json`, restart the script for the new settings to take effect.
 
