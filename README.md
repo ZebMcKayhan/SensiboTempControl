@@ -65,12 +65,24 @@ Example: when the AC is told to heat to 24 °C (needing to work harder), the fan
 ## Files
 
 ```
-SensiboTempReg/
-├── sensibo_temp_reg.py          ← main regulator script and web server
-├── sensibo_temp_reg_setting.json ← persistent configuration file (created automatically)
-├── requirements.txt             ← Python dependencies
-├── README.md                    ← this file
-└── sensibo_reg.log              ← created automatically on first run
+SensiboTempControl/
+├── sensibo_temp_reg.py             ← main entry point
+├── sensibo_reg/                    ← application package
+│   ├── main.py                     ← startup sequence & wiring
+│   ├── defaults.py                 ← default configuration values
+│   ├── config.py                   ← ConfigManager & validation
+│   ├── logging_setup.py            ← console logging setup
+│   ├── sensibo_client.py           ← Sensibo API client
+│   ├── outdoor_temp.py             ← Open-Meteo outdoor temp fetcher
+│   ├── state.py                    ← thread-safe shared state
+│   ├── temperature_filter.py       ← EMA temperature filter
+│   ├── regulation.py               ← regulation algorithm & loop
+│   ├── log_manager.py              ← CSV logging & chart data
+│   └── web/                        ← Flask app, routes, templates & static assets
+├── sensibo_temp_reg_setting.json   ← persistent configuration file (created automatically)
+├── requirements.txt                ← Python dependencies
+├── README.md                       ← this file
+└── sensibo_reg.log                 ← created automatically on first run
 ```
 
 ---
@@ -99,7 +111,7 @@ SensiboTempReg/
 git clone https://github.com/ZebMcKayhan/SensiboTempControl SensiboTempReg
 cd SensiboTempReg
 
-# Or just download sensibo_temp_reg.py and requirements.txt into a folder.
+# Or download sensibo_temp_reg.py, the sensibo_reg/ folder, and requirements.txt into a folder.
 ```
 
 ### 3. Install dependencies
@@ -161,9 +173,11 @@ You can set your `SENSIBO_API_KEY` in `sensibo_temp_reg_setting.json`:
 python sensibo_temp_reg.py
 ```
 
-### First run (device picker)
+### First run (API key & device picker)
 
-If `SENSIBO_DEVICE_ID` is blank, the script queries your account and lets you choose:
+If `SENSIBO_API_KEY` is missing or still set to `"YOUR_API_KEY_HERE"`, the script prompts you to enter it and verifies it against the Sensibo API (re-prompting until a working key is entered or you exit with `Ctrl+C`), then saves it to `sensibo_temp_reg_setting.json`.
+
+Next, if `SENSIBO_DEVICE_ID` is blank, the script queries your account and lets you choose:
 
 ```
 === Sensibo Device Picker ===
