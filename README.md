@@ -2,7 +2,7 @@
 
 A Python script that maintains a steady **room temperature** using a [Sensibo](https://sensibo.com/) smart AC controller. Because the AC unit's own temperature sensor sits up near the ceiling or roof, it can read quite differently from the actual room temperature. This script uses the **Sensibo pod's built-in room sensor** as the true reference and automatically nudges the AC set-point up or down to compensate — without you having to touch the remote.
 
-It also adjusts **fan speed** automatically based on the AC's current set-point, so the fan runs harder when the unit is working against cold outdoor temperatures and softer when conditions are mild.
+It also adjusts **fan speed** automatically based on the AC's current set-point relative to target temperature, so the fan runs harder when the unit is working against cold outdoor temperatures and softer when conditions are mild.
 
 A built-in **web dashboard** lets you monitor what the script is doing from any browser on your network.
 
@@ -41,7 +41,7 @@ Every 30 minutes (configurable) the script:
 
 - **Dual-regulator control** — combines a fast regulator for immediate threshold excursions with an in-memory EMA filter for subtle long-term temperature drift, while keeping the on-disk log format clean and consistent.
 - **Heat-mode only** — the script does nothing if the AC is off or in any mode other than `heat`.
-- **Safe limits** — the AC set-point is never pushed below `AC_TEMP_MIN` (20 °C) or above `AC_TEMP_MAX` (27 °C).
+- **Safe limits & dynamic regulation** — hardware limits `AC_TEMP_MIN` (8 °C) and `AC_TEMP_MAX` (30 °C) define the allowable range. Dynamic limits are calculated as `floor(TARGET_ROOM_TEMP) + AC_TEMP_MIN_REL` (-2 °C) to `floor(TARGET_ROOM_TEMP) + AC_TEMP_MAX_REL` (+5 °C), clamped within the hardware bounds.
 - **Fan speed is optional** — if the current AC set-point does not appear in your fan-speed table, the fan is left exactly as it is.
 - **Slow reaction is intentional** — room temperature has a time constant of many hours. Checking every 30 minutes avoids overshooting and ignores transient events like the unit defrosting.
 
@@ -65,12 +65,24 @@ Example: when the AC is told to heat to 24 °C (needing to work harder), the fan
 ## Files
 
 ```
-SensiboTempReg/
-├── sensibo_temp_reg.py          ← main regulator script and web server
-├── sensibo_temp_reg_setting.json ← persistent configuration file (created automatically)
-├── requirements.txt             ← Python dependencies
-├── README.md                    ← this file
-└── sensibo_reg.log              ← created automatically on first run
+SensiboTempControl/
+├── sensibo_temp_reg.py             ← main entry point
+├── sensibo_reg/                    ← application package
+│   ├── main.py                     ← startup sequence & wiring
+│   ├── defaults.py                 ← default configuration values
+│   ├── config.py                   ← ConfigManager & validation
+│   ├── logging_setup.py            ← console logging setup
+│   ├── sensibo_client.py           ← Sensibo API client
+│   ├── outdoor_temp.py             ← Open-Meteo outdoor temp fetcher
+│   ├── state.py                    ← thread-safe shared state
+│   ├── temperature_filter.py       ← EMA temperature filter
+│   ├── regulation.py               ← regulation algorithm & loop
+│   ├── log_manager.py              ← CSV logging & chart data
+│   └── web/                        ← Flask app, routes, templates & static assets
+├── sensibo_temp_reg_setting.json   ← persistent configuration file (created automatically)
+├── requirements.txt                ← Python dependencies
+├── README.md                       ← this file
+└── sensibo_reg.log                 ← created automatically on first run
 ```
 
 ---
@@ -99,7 +111,7 @@ SensiboTempReg/
 git clone https://github.com/ZebMcKayhan/SensiboTempControl SensiboTempReg
 cd SensiboTempReg
 
-# Or just download sensibo_temp_reg.py and requirements.txt into a folder.
+# Or download sensibo_temp_reg.py, the sensibo_reg/ folder, and requirements.txt into a folder.
 ```
 
 ### 3. Install dependencies
@@ -114,41 +126,44 @@ This installs `flask` and `requests`. Both are small and have no heavy dependenc
 
 Configuration settings are stored in `sensibo_temp_reg_setting.json` in the same directory. If the file does not exist when starting `sensibo_temp_reg.py`, it is automatically created using the built-in defaults from the script.
 
-You can set your `SENSIBO_API_KEY` in `sensibo_temp_reg_setting.json`:
-
 ```json
 {
   "SENSIBO_API_KEY": "YOUR_API_KEY_HERE",
   "SENSIBO_DEVICE_ID": "",
   "ROOM_TEMP_OFFSET": -0.4,
-  "TARGET_ROOM_TEMP": 22.8,
+  "TARGET_ROOM_TEMP": 22.4,
   "FAST_THRESHOLD": 0.4,
   "SLOW_THRESHOLD": 0.2,
   "SLOW_TAU": 120,
-  "AC_TEMP_MIN": 20,
-  "AC_TEMP_MAX": 27,
-  "FAN_SPEED_TABLE": {
-    "20": 4,
-    "21": 4,
-    "22": 5,
-    "23": 5,
-    "24": 6,
-    "25": 6,
-    "26": 6
+  "AC_TEMP_MIN": 8,
+  "AC_TEMP_MAX": 30,
+  "AC_TEMP_MIN_REL": -2,
+  "AC_TEMP_MAX_REL": 5,
+  "FAN_SPEED_TABLE_REL": {
+    "-2": 4,
+    "-1": 4,
+    "0": 5,
+    "+1": 5,
+    "+2": 6,
+    "+3": 6
   },
   "READ_INTERVAL_MINUTES": 5,
   "CHECK_INTERVAL_MINUTES": 30,
+  "OUTDOOR_LATITUDE": 0.0,
+  "OUTDOOR_LONGITUDE": 0.0,
   "WEB_HOST": "0.0.0.0",
   "WEB_PORT": 8585,
   "WEB_USERNAME": "admin",
   "WEB_PASSWORD": "changeme",
   "SESSION_SECRET_KEY": "change-this-to-a-random-string",
-  "LOG_FILE": "/var/log/sensibo/sensibo_reg.log"
+  "LOG_FILE": "sensibo_reg.log"
 }
 ```
 
 - **`ROOM_TEMP_OFFSET`** (`-0.4` °C): The Sensibo sensor often reads ~0.4 °C too high. This offset is applied immediately to the raw reading (`adjusted_room_temp = sensibo_room_temp + ROOM_TEMP_OFFSET`) and used across all regulators, filters, and displays.
 - **`TARGET_ROOM_TEMP`**: Can also be adjusted directly from the web dashboard using the `↑` and `↓` buttons in 0.1 °C increments.
+- **`FAN_SPEED_TABLE_REL`**: This controls the fan speed relative to `AC_SET_POINT` vs `floor(TARGET_TEMP)`. -2 means when `AC_SET_POINT` is 2 deg less than `floor(TARGET_TEMP)`.
+- **`OUTDOOR_LATITUDE`** and **`OUTDOOR_LONGITUDE`**: Fill in the coordinates for your location and the script will fetch outdoor temperature from Open-Mateo API and display in the web gui. Keep them at `0.0` to disable this feature.
 - **Defaults & updates**: The Python script retains default values. If future script updates introduce new parameters, missing keys in your existing JSON file are automatically populated with defaults while fully preserving your existing custom settings.
 
 ---
@@ -159,9 +174,11 @@ You can set your `SENSIBO_API_KEY` in `sensibo_temp_reg_setting.json`:
 python sensibo_temp_reg.py
 ```
 
-### First run (device picker)
+### First run (API key & device picker)
 
-If `SENSIBO_DEVICE_ID` is blank, the script queries your account and lets you choose:
+If `SENSIBO_API_KEY` is missing or still set to `"YOUR_API_KEY_HERE"`, the script prompts you to enter it and verifies it against the Sensibo API (re-prompting until a working key is entered or you exit with `Ctrl+C`), then saves it to `sensibo_temp_reg_setting.json`.
+
+Next, if `SENSIBO_DEVICE_ID` is blank, the script queries your account and lets you choose:
 
 ```
 === Sensibo Device Picker ===
@@ -178,7 +195,7 @@ The chosen device ID is automatically saved to `sensibo_temp_reg_setting.json` s
 
 ```
 2026-10-10 21:30:00 [INFO] Regulation loop started. Interval: 30 min
-2026-10-10 21:30:00 [INFO] Web dashboard: http://localhost:8080
+2026-10-10 21:30:00 [INFO] Web dashboard: http://localhost:8585
 2026-10-10 21:30:00 [INFO] --- Regulation cycle start ---
 2026-10-10 21:30:01 [INFO] Room: 21.4°C  Target: 22.0°C  AC set: 22°C  Delta: -0.60°C
 2026-10-10 21:30:01 [INFO] Set-point increased: 22 → 23°C
@@ -191,16 +208,15 @@ The chosen device ID is automatically saved to `sensibo_temp_reg_setting.json` s
 Open a browser and go to:
 
 ```
-http://<your-pc-ip>:8080
+http://<your-pc-ip>:8585
 ```
 
-or `http://localhost:8080` if you are on the same machine. Log in with the username and password from the config.
+or `http://localhost:8585` if you are on the same machine. Log in with the username and password from the config.
 
 The dashboard shows:
 
-- **Current status** — room temperature, average temperature (EMA), target (with `↑` and `↓` buttons to adjust target temperature in 0.1 °C steps), AC set-point, fan speed, mode, last checked time
-- **Delta indicator** — colour-coded: 🔵 room too cold / 🟢 within range / 🔴 room too warm
-- **Recent events** — last 20 regulation cycles
+- **Current status** — target temperature (with `↑` and `↓` buttons to adjust in 0.1 °C steps), room temperature, average temperature (EMA), AC set-point, fan speed, mode, last checked time
+- **Recent events** — last 20 regulation cycles where changes occurred
 - **Configuration** — display of settings loaded from `sensibo_temp_reg_setting.json`
 - **Full log** — available at `/log`, shows up to 500 historical entries
 
@@ -238,7 +254,7 @@ The main setting you will want to adjust as seasons change is `TARGET_ROOM_TEMP`
 | Autumn / Spring | 21–22 °C |
 | Winter | 22–23 °C |
 
-You can also tune `FAN_SPEED_TABLE` if you find the fan is too loud or too quiet at certain set-points.
+You can also tune `FAN_SPEED_TABLE_REL` if you find the fan is too loud or too quiet at certain set-points.
 
 Target temperature adjustments made through the GUI take effect immediately without restarting the service and persist across restarts. For other manual edits in `sensibo_temp_reg_setting.json`, restart the script for the new settings to take effect.
 
@@ -252,4 +268,4 @@ Target temperature adjustments made through the GUI take effect immediately with
 | `API call failed after 3 attempts` | Check `SENSIBO_API_KEY` is correct and you have internet access |
 | Script does nothing | Confirm the AC is **on** and set to **heat** mode — the script skips all other modes |
 | Set-point stuck at limit | `AC_TEMP_MIN` / `AC_TEMP_MAX` is being hit; widen the range if intentional |
-| Web dashboard not loading | Check `WEB_PORT` is not blocked by a firewall; try `http://localhost:8080` first |
+| Web dashboard not loading | Check `WEB_PORT` is not blocked by a firewall; try `http://localhost:8585` first |

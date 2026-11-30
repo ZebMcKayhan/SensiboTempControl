@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Sensibo Reg — Full Log{% endblock %}
+
+{% block navbar %}
+<div class="navbar">
+  <h1>🌡 Sensibo Temperature Regulator — Log</h1>
+  <span><a href="/">Dashboard</a> &nbsp;|&nbsp; <a href="/logout">Logout</a></span>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="card">
+    <h2>Full Event Log (newest first, max 500 rows)</h2>
+    {% if rows %}
+    <table>
+      <thead><tr>
+        <th>Timestamp</th><th>Target °C</th><th>Room °C</th><th>Avg °C</th><th>AC Set °C</th>
+        <th>AC Action</th><th>Fan Action</th>
+      </tr></thead>
+      <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.timestamp }}</td>
+        <td>{{ r.target_room_temp }}</td>
+        <td>{{ r.room_temp }}</td>
+        <td>{{ r.average_temp }}</td>
+        <td>{{ r.ac_set_temp }}</td>
+        <td>{{ r.ac_action }}</td>
+        <td>{{ r.fan_action }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p style="color:#888;font-size:0.85rem">No log entries yet.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
