@@ -76,3 +76,70 @@ function updateOutdoorTempDisplay(temp, timeIso) {
     }
   }, 1000);
 })();
+
+// ── Force Update button ───────────────────────────────────────────────────────
+(function () {
+  const btn = document.getElementById('forceUpdateBtn');
+  const statusEl = document.getElementById('forceUpdateStatus');
+  if (!btn) return;
+
+  let clearTimer = null;
+
+  function setStatus(text, type) {
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    statusEl.className = 'force-status' + (type ? ' ' + type : '');
+    if (clearTimer) {
+      clearTimeout(clearTimer);
+      clearTimer = null;
+    }
+    if (text && type === 'is-ok') {
+      clearTimer = setTimeout(() => {
+        statusEl.textContent = '';
+        statusEl.className = 'force-status';
+      }, 10000);
+    }
+  }
+
+  btn.addEventListener('click', () => {
+    btn.disabled = true;
+    const origText = btn.textContent;
+    btn.textContent = 'Sending…';
+    setStatus('', '');
+
+    fetch('/api/force_update', { method: 'POST' })
+      .then(async r => {
+        if (r.redirected) {
+          throw new Error('Session expired — please log in again');
+        }
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          throw new Error(data.error || 'Force update failed');
+        }
+        return data;
+      })
+      .then(data => {
+        const st = data.ac_state || {};
+        const set = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.textContent = v; };
+        set('ac_set_temp', st.targetTemperature);
+        set('ac_fan', st.fanLevel);
+        set('ac_mode', st.mode);
+
+        const changed = Array.isArray(data.changed_properties) && data.changed_properties.length > 0
+          ? data.changed_properties.join(', ')
+          : 'none';
+        const tempPart = st.targetTemperature !== undefined && st.targetTemperature !== null ? `${st.targetTemperature}°C` : '';
+        const modePart = st.mode || '';
+        const fanPart = st.fanLevel || '';
+        const summary = [tempPart, modePart, fanPart].filter(Boolean).join(', ');
+        setStatus(`Sent (${summary}) · status: ${data.command_status}, changed: ${changed}`, 'is-ok');
+      })
+      .catch(err => {
+        setStatus(err.message || 'Force update failed', 'is-error');
+      })
+      .finally(() => {
+        btn.disabled = false;
+        btn.textContent = origText;
+      });
+  });
+})();

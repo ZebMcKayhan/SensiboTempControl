@@ -108,6 +108,8 @@ def main() -> None:
             shared_state=shared_state,
             log_manager=log_manager,
             outdoor_enabled=outdoor_fetcher is not None,
+            client=client,
+            device_id=device_id,
         )
         web_host = config_manager.get("WEB_HOST", WEB_HOST)
         web_port = int(config_manager.get("WEB_PORT", WEB_PORT))

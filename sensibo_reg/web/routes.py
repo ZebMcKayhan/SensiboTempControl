@@ -18,6 +18,7 @@ from sensibo_reg.defaults import (
     WEB_USERNAME,
 )
 from sensibo_reg.log_manager import LogManager
+from sensibo_reg.sensibo_client import SensiboClient, SensiboError
 from sensibo_reg.state import SharedState
 
 log = logging.getLogger("sensibo_reg")
@@ -38,6 +39,8 @@ def register_routes(
     shared_state: SharedState,
     log_manager: LogManager,
     outdoor_enabled: bool,
+    client: SensiboClient | None = None,
+    device_id: str = "",
 ) -> None:
     """Register all web and API routes on the given Flask app."""
 
@@ -170,6 +173,55 @@ def register_routes(
             "target_room_temp": new_target,
             "min": min_temp,
             "max": max_temp,
+        })
+
+    @app.route("/api/force_update", methods=["POST"])
+    @login_required
+    def api_force_update():
+        """Re-send the current Sensibo acState to the AC unit."""
+        if client is None or not device_id:
+            return jsonify({"error": "Sensibo client not configured"}), 503
+
+        try:
+            pod = client.get_pod_data(device_id)
+            ac_state = pod.get("acState", {})
+            if not ac_state:
+                raise SensiboError("No acState returned from Sensibo")
+
+            resp = client.set_ac_state_fields(device_id, ac_state, {})
+        except SensiboError as exc:
+            log.error("Force update failed: %s", exc)
+            return jsonify({"error": str(exc)}), 502
+
+        ac_set_temp = ac_state.get("targetTemperature")
+        ac_mode = str(ac_state.get("mode", "")).lower()
+        ac_on = ac_state.get("on", False)
+        ac_fan = ac_state.get("fanLevel", "")
+        shared_state.update(
+            ac_set_temp=ac_set_temp,
+            ac_mode=ac_mode,
+            ac_on=ac_on,
+            ac_fan=ac_fan,
+        )
+
+        result = resp.get("result", {}) if isinstance(resp, dict) else {}
+        changed_props = result.get("changedProperties", [])
+        cmd_status = result.get("status", "unknown")
+        log.info(
+            "Force update sent to Sensibo (on=%s, mode=%s, target=%s°C, fan=%s) — status=%s, changedProperties=%s",
+            ac_on, ac_mode, ac_set_temp, ac_fan, cmd_status, changed_props,
+        )
+
+        return jsonify({
+            "status": "ok",
+            "command_status": cmd_status,
+            "changed_properties": changed_props,
+            "ac_state": {
+                "on": ac_on,
+                "mode": ac_mode,
+                "targetTemperature": ac_set_temp,
+                "fanLevel": ac_fan,
+            },
         })
 
     @app.route("/api/config", methods=["GET", "POST"])

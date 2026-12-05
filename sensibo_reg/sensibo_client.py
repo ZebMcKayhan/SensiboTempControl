@@ -70,7 +70,7 @@ class SensiboClient:
                 return pod
         raise SensiboError(f"Device '{device_id}' not found in account")
 
-    def set_ac_state_fields(self, device_id: str, current_state: dict, updates: dict) -> None:
+    def set_ac_state_fields(self, device_id: str, current_state: dict, updates: dict) -> dict:
         """
         Apply *updates* to the AC state in a single API call.
 
@@ -79,8 +79,9 @@ class SensiboClient:
         change both targetTemperature and fanLevel simultaneously.
         """
         new_state = dict(current_state)
+        new_state.pop("timestamp", None)
         new_state.update(updates)
-        self._request(
+        return self._request(
             "POST",
             f"/pods/{device_id}/acStates",
             json={"acState": new_state},

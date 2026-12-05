@@ -65,10 +65,17 @@
         </div>
       </div>
     </div>
-    <p style="font-size:0.75rem;color:#888;margin-top:0.75rem">
-      Last checked: <span id="last_checked">{{ s.last_checked if s.last_checked else 'Not yet' }}</span>
-      &nbsp;·&nbsp; Next refresh in <span id="countdown">300</span>s
-    </p>
+    <div class="status-footer">
+      <p class="status-meta">
+        Last checked: <span id="last_checked">{{ s.last_checked if s.last_checked else 'Not yet' }}</span>
+        &nbsp;·&nbsp; Next refresh in <span id="countdown">300</span>s
+      </p>
+      <div class="force-update-wrap">
+        <span id="forceUpdateStatus" class="force-status" aria-live="polite"></span>
+        <button type="button" class="btn btn-secondary" id="forceUpdateBtn"
+                title="Re-send the current Sensibo AC state to the AC unit">Force Update</button>
+      </div>
+    </div>
   </div>
 
   <!-- Temperature Chart -->
